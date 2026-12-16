@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Para Val ✨ — Sol &amp; Lua 3D</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        display: ['"Space Grotesk"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #03050c;
+            color: #f8fafc;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Glassmorphism minimalista e escuro */
+        .hud-glass {
+            background: rgba(8, 12, 26, 0.58);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        .hud-glass-strong {
+            background: rgba(10, 14, 30, 0.82);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 210, 140, 0.28);
+            box-shadow: 0 25px 70px rgba(0, 0, 0, 0.8), 0 0 40px rgba(251, 146, 60, 0.15);
+        }
+
+        .btn-sun {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(234, 88, 12, 0.42));
+            border: 1px solid rgba(253, 186, 116, 0.45);
+            box-shadow: 0 0 24px rgba(245, 158, 11, 0.2);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .btn-sun:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.45), rgba(234, 88, 12, 0.65));
+            box-shadow: 0 0 32px rgba(245, 158, 11, 0.45);
+            transform: translateY(-2px) scale(1.02);
+        }
+
+        .btn-moon {
+            background: linear-gradient(135deg, rgba(148, 163, 184, 0.22), rgba(99, 102, 241, 0.35));
+            border: 1px solid rgba(203, 213, 225, 0.42);
+            box-shadow: 0 0 24px rgba(148, 163, 184, 0.18);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .btn-moon:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(148, 163, 184, 0.4), rgba(99, 102, 241, 0.55));
+            box-shadow: 0 0 32px rgba(165, 180, 252, 0.42);
+            transform: translateY(-2px) scale(1.02);
+        }
+
+        .btn-cta {
+            background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+            box-shadow: 0 10px 28px rgba(234, 88, 12, 0.45);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .btn-cta:hover {
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 14px 36px rgba(234, 88, 12, 0.65);
+        }
+
+        /* Tooltip flutuante 3D */
+        #hover-tooltip {
+            position: fixed;
+            pointer-events: none;
+            z-index: 30;
+            transform: translate(-50%, -145%);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        /* Animação de entrada do modal */
+        @keyframes modalPop {
+            0% { opacity: 0; transform: translateY(18px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-modal {
+            animation: modalPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Container WebGL Three.js -->
+    <div id="canvas-container"></div>
+
+    <!-- Tooltip dinâmico ao passar o mouse sobre o Sol ou a Lua 3D -->
+    <div id="hover-tooltip" class="opacity-0 hud-glass px-3.5 py-1.5 rounded-full text-xs font-medium tracking-wide text-white flex items-center gap-1.5">
+        <span id="tooltip-icon">☀️</span>
+        <span id="tooltip-text">Clique para pegar o Sol</span>
+    </div>
+
+    <!-- HUD Minimalista Sobreposto -->
+    <div class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-7">
+        
+        <!-- Cabeçalho Superior -->
+        <header class="flex items-start justify-between gap-4 max-w-5xl w-full mx-auto">
+            <div class="hud-glass rounded-2xl px-4 py-3 sm:px-6 sm:py-4 pointer-events-auto max-w-xl">
+                <div class="flex items-center gap-2">
+                    <h1 class="font-display text-lg sm:text-2xl font-bold tracking-tight text-white">
+                        Para Val ✨
+                    </h1>
+                    <span class="text-[11px] uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/25 font-medium">
+                        3D Interativo
+                    </span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-300/90 mt-1 leading-relaxed">
+                    Dizem que prometem o Sol e a Lua... resolvi entregar logo pra não ficar só na conversa.
+                </p>
+            </div>
+
+            <!-- Botão discreto de Reset -->
+            <button id="btn-reset" title="Recomeçar experiência" aria-label="Recomeçar experiência"
+                    class="hud-glass pointer-events-auto p-3 rounded-2xl text-slate-300 hover:text-white hover:border-white/30 transition-all cursor-pointer shrink-0 flex items-center gap-2 text-xs font-medium">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span class="hidden sm:inline">Resetar</span>
+            </button>
+        </header>
+
+        <!-- Área Central: Cartão Final do Eclipse (Oculto até capturar ambos) -->
+        <div id="eclipse-modal-wrapper" class="hidden fixed inset-0 z-20 flex items-center justify-center p-4 bg-black/35 backdrop-blur-[3px] pointer-events-auto">
+            <div id="eclipse-card" class="hud-glass-strong rounded-3xl p-6 sm:p-8 max-w-md w-full text-center relative overflow-hidden animate-modal">
+                <!-- Brilho decorativo superior -->
+                <div class="absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-56 bg-amber-400/20 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-amber-200 mb-4">
+                    <span>🌑✨ Eclipse Desbloqueado</span>
+                </div>
+
+                <h2 class="font-display text-2xl sm:text-3xl font-bold text-white mb-3">
+                    Entrega Concluída!
+                </h2>
+
+                <p id="final-card-message" class="text-sm sm:text-base text-slate-200 leading-relaxed mb-6">
+                    Missão cumprida, Val: Sol e Lua devidamente entregues. E aí, esse esforço todo vale pelo menos um café ou um drink comigo? 😉
+                </p>
+
+                <!-- Botões Interativos de Flerte -->
+                <div id="final-buttons-row" class="flex flex-col sm:flex-row items-center justify-center gap-3 relative min-h-[52px]">
+                    <button id="btn-accept" class="btn-cta w-full sm:w-auto px-6 py-3 rounded-2xl text-sm font-semibold text-white cursor-pointer">
+                        Fechado, bora! 🥂
+                    </button>
+
+                    <button id="btn-dodge" class="w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-medium text-slate-300 bg-white/10 hover:bg-white/15 border border-white/15 transition-all duration-200 cursor-pointer">
+                        Vou pensar... 🤔
+                    </button>
+                </div>
+
+                <!-- Feedback engraçado do botão fujão -->
+                <p id="dodge-feedback" class="hidden text-xs text-amber-300/95 mt-4 font-medium"></p>
+
+                <!-- Mensagem final após aceitar -->
+                <div id="accepted-box" class="hidden mt-4 pt-4 border-t border-white/15 space-y-3">
+                    <p class="text-sm text-amber-200 font-medium">
+                        Sabia que você tinha bom gosto! 😎✨<br>
+                        <span class="text-slate-300 font-normal text-xs">Agora tira um print dessa tela e me manda pra gente combinar o dia!</span>
+                    </p>
+                    <button id="btn-close-modal" class="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white border border-white/15 cursor-pointer transition-colors">
+                        Continuar admirando o Eclipse 🔭
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rodapé Inferior: Toast de Flerte + Controles de Captura -->
+        <footer class="max-w-2xl w-full mx-auto flex flex-col items-center gap-3">
+            <!-- Caixa de Mensagem Dinâmica -->
+            <div id="status-banner" class="hud-glass rounded-2xl px-4 py-3 sm:px-6 sm:py-3.5 text-center w-full pointer-events-auto transition-all duration-300">
+                <p id="status-text" class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                    Clique ou toque direto no <span class="text-amber-300 font-semibold">Sol</span> ou na <span class="text-indigo-200 font-semibold">Lua</span> em 3D (ou use os botões abaixo) para capturar os dois.
+                </p>
+            </div>
+
+            <!-- Botões de Ação -->
+            <div class="flex items-center justify-center gap-3 w-full pointer-events-auto">
+                <button id="btn-grab-sun" class="btn-sun flex-1 sm:flex-initial px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-semibold text-amber-100 flex items-center justify-center gap-2 cursor-pointer">
+                    <span>Pegar o Sol ☀️</span>
+                </button>
+
+                <button id="btn-grab-moon" class="btn-moon flex-1 sm:flex-initial px-5 py-3.5 rounded-2xl text-xs sm:text-sm font-semibold text-indigo-100 flex items-center justify-center gap-2 cursor-pointer">
+                    <span>Pegar a Lua 🌙</span>
+                </button>
+            </div>
+
+            <p class="text-[11px] text-slate-400/75 tracking-wide hidden sm:block">
+                Arraste para explorar o espaço • Mova o mouse ou incline o celular para parallax 3D
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        window.onload = function () {
+            const container = document.getElementById('canvas-container');
+
+            // =========================================================================
+            // 1. CENA, CÂMERA E RENDERIZADOR THREE.JS (r128)
+            // =========================================================================
+            const scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x03050c, 0.0045);
+
+            const camera = new THREE.PerspectiveCamera(
+                45,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            // Ajusta distância inicial da câmera conforme proporção da tela (mobile vs desktop)
+            const getBaseCameraZ = () => (window.innerWidth < 640 ? 22 : 16);
+            camera.position.set(0, 0, getBaseCameraZ());
+
+            const renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // =========================================================================
+            // 2. GERADOR PROCEDURAL DE TEXTURAS (SPRITES E MAPAS LUNARES DE ALTA RES)
+            // =========================================================================
+
+            // 2A. Sprite Radial Suave (usado para Corona Solar, Brilho e Estrelas)
+            function createRadialGlowTexture(stops, size = 256) {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const half = size / 2;
+                const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+                stops.forEach(([offset, color]) => grad.addColorStop(offset, color));
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, size, size);
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.needsUpdate = true;
+                return tex;
+            }
+
+            // 2B. Texturas Procedurais Realistas da Lua (Albedo 1024x512 + Bump/Normal 1024x512)
+            function generateLunarTextures() {
+                const width = 1024;
+                const height = 512;
+
+                const albedoCanvas = document.createElement('canvas');
+                albedoCanvas.width = width;
+                albedoCanvas.height = height;
+                const aCtx = albedoCanvas.getContext('2d');
+
+                const bumpCanvas = document.createElement('canvas');
+                bumpCanvas.width = width;
+                bumpCanvas.height = height;
+                const bCtx = bumpCanvas.getContext('2d');
+
+                // Base das terras altas lunares (regolito cinza-claro texturizado)
+                aCtx.fillStyle = '#a8adb8';
+                aCtx.fillRect(0, 0, width, height);
+
+                bCtx.fillStyle = '#808080';
+                bCtx.fillRect(0, 0, width, height);
+
+                // Granulação fina do regolito
+                for (let i = 0; i < 18000; i++) {
+                    const x = Math.random() * width;
+                    const y = Math.random() * height;
+                    const r = Math.random() * 1.8 + 0.5;
+                    const shade = Math.floor(140 + Math.random() * 65);
+                    aCtx.fillStyle = `rgba(${shade}, ${shade + 2}, ${shade + 6}, 0.25)`;
+                    aCtx.fillRect(x, y, r, r);
+
+                    const bShade = Math.floor(110 + Math.random() * 40);
+                    bCtx.fillStyle = `rgba(${bShade}, ${bShade}, ${bShade}, 0.3)`;
+                    bCtx.fillRect(x, y, r, r);
+                }
+
+                // Mares Lunares (Maria - grandes manchas basálticas escuras e suaves)
+                const maria = [
+                    { x: 0.28, y: 0.34, rx: 135, ry: 95, rot: 0.2 },
+                    { x: 0.42, y: 0.30, rx: 110, ry: 85, rot: -0.3 },
+                    { x: 0.36, y: 0.46, rx: 95, ry: 70, rot: 0.5 },
+                    { x: 0.58, y: 0.38, rx: 125, ry: 80, rot: -0.2 },
+                    { x: 0.72, y: 0.42, rx: 105, ry: 90, rot: 0.4 },
+                    { x: 0.20, y: 0.52, rx: 85, ry: 65, rot: -0.4 },
+                    { x: 0.84, y: 0.35, rx: 90, ry: 70, rot: 0.1 }
+                ];
+
+                maria.forEach(m => {
+                    for (let layer = 0; layer < 5; layer++) {
+                        const ox = (Math.random() - 0.5) * 45;
+                        const oy = (Math.random() - 0.5) * 35;
+                        const cx = m.x * width + ox;
+                        const cy = m.y * height + oy;
+                        const radius = (m.rx + m.ry) * 0.45 * (0.7 + Math.random() * 0.4);
+
+                        const grad = aCtx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
+                        grad.addColorStop(0, 'rgba(68, 73, 84, 0.55)');
+                        grad.addColorStop(0.65, 'rgba(84, 90, 102, 0.35)');
+                        grad.addColorStop(1, 'rgba(130, 136, 148, 0)');
+                        aCtx.fillStyle = grad;
+                        aCtx.beginPath();
+                        aCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+                        aCtx.fill();
+
+                        // Mares são ligeiramente mais baixos no relevo
+                        const bGrad = bCtx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, radius);
+                        bGrad.addColorStop(0, 'rgba(95, 95, 95, 0.32)');
+                        bGrad.addColorStop(1, 'rgba(128, 128, 128, 0)');
+                        bCtx.fillStyle = bGrad;
+                        bCtx.beginPath();
+                        bCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+                        bCtx.fill();
+                    }
+                });
+
+                // Função para desenhar cratera realista (com wrap horizontal para continuidade na esfera)
+                function drawCrater(cx, cy, radius, hasRays) {
+                    const offsets = [-width, 0, width];
+                    offsets.forEach(dx => {
+                        const x = cx + dx;
+                        if (x + radius * 3 < 0 || x - radius * 3 > width) return;
+
+                        // Raios de ejeção brilhantes (como Tycho e Copernicus)
+                        if (hasRays) {
+                            const rayCount = Math.floor(14 + Math.random() * 14);
+                            for (let r = 0; r < rayCount; r++) {
+                                const angle = (r / rayCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+                                const rayLen = radius * (2.5 + Math.random() * 3.2);
+                                const rayGrad = aCtx.createLinearGradient(
+                                    x + Math.cos(angle) * radius * 0.9,
+                                    cy + Math.sin(angle) * radius * 0.9,
+                                    x + Math.cos(angle) * rayLen,
+                                    cy + Math.sin(angle) * rayLen
+                                );
+                                rayGrad.addColorStop(0, 'rgba(235, 240, 248, 0.38)');
+                                rayGrad.addColorStop(1, 'rgba(235, 240, 248, 0)');
+                                aCtx.strokeStyle = rayGrad;
+                                aCtx.lineWidth = Math.max(0.8, radius * 0.08);
+                                aCtx.beginPath();
+                                aCtx.moveTo(x + Math.cos(angle) * radius * 0.9, cy + Math.sin(angle) * radius * 0.9);
+                                aCtx.lineTo(x + Math.cos(angle) * rayLen, cy + Math.sin(angle) * rayLen);
+                                aCtx.stroke();
+                            }
+                        }
+
+                        // Albedo da cratera: interior sombreado e borda brilhante
+                        const aGrad = aCtx.createRadialGradient(x, cy, radius * 0.1, x, cy, radius * 1.25);
+                        aGrad.addColorStop(0, 'rgba(110, 115, 126, 0.55)');
+                        aGrad.addColorStop(0.72, 'rgba(92, 97, 108, 0.65)');
+                        aGrad.addColorStop(0.88, 'rgba(215, 220, 230, 0.72)'); // Borda iluminada
+                        aGrad.addColorStop(1, 'rgba(155, 160, 170, 0)');
+                        aCtx.fillStyle = aGrad;
+                        aCtx.beginPath();
+                        aCtx.arc(x, cy, radius * 1.25, 0, Math.PI * 2);
+                        aCtx.fill();
+
+                        // BumpMap da cratera: fundo escavado (escuro) + borda elevada (clara) + pico central
+                        const bGrad = bCtx.createRadialGradient(x, cy, 0, x, cy, radius * 1.25);
+                        bGrad.addColorStop(0, radius > 14 ? 'rgba(175, 175, 175, 0.85)' : 'rgba(40, 40, 40, 0.85)'); // Pico central nas maiores
+                        bGrad.addColorStop(0.22, 'rgba(35, 35, 35, 0.9)'); // Assoalho profundo
+                        bGrad.addColorStop(0.75, 'rgba(55, 55, 55, 0.85)');
+                        bGrad.addColorStop(0.90, 'rgba(245, 245, 245, 0.95)'); // Crista elevada
+                        bGrad.addColorStop(1, 'rgba(128, 128, 128, 0)');
+                        bCtx.fillStyle = bGrad;
+                        bCtx.beginPath();
+                        bCtx.arc(x, cy, radius * 1.25, 0, Math.PI * 2);
+                        bCtx.fill();
+                    });
+                }
+
+                // 12 Grandes Crateras com raios de ejeção
+                for (let i = 0; i < 12; i++) {
+                    drawCrater(
+                        Math.random() * width,
+                        (0.15 + Math.random() * 0.7) * height,
+                        16 + Math.random() * 18,
+                        true
+                    );
+                }
+
+                // 90 Crateras Médias
+                for (let i = 0; i < 90; i++) {
+                    drawCrater(
+                        Math.random() * width,
+                        (0.08 + Math.random() * 0.84) * height,
+                        6 + Math.random() * 11,
+                        false
+                    );
+                }
+
+                // 380 Micro-crateras de impacto
+                for (let i = 0; i < 380; i++) {
+                    drawCrater(
+                        Math.random() * width,
+                        Math.random() * height,
+                        1.5 + Math.random() * 4.5,
+                        false
+                    );
+                }
+
+                const albedoTex = new THREE.CanvasTexture(albedoCanvas);
+                const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+                albedoTex.anisotropy = 8;
+                bumpTex.anisotropy = 8;
+
+                return { albedoTex, bumpTex };
+            }
+
+            // =========================================================================
+            // 3. CAMPO ESTELAR 3D MULTI-CAMADAS & POEIRA CÓSMICA (PARALLAX PROFUNDO)
+            // =========================================================================
+            const starLayers = [];
+            const starSprite = createRadialGlowTexture([
+                [0, 'rgba(255,255,255,1)'],
+                [0.25, 'rgba(255,255,255,0.85)'],
+                [0.6, 'rgba(200,220,255,0.25)'],
+                [1, 'rgba(0,0,0,0)']
+            ], 64);
+
+            function createStarField(count, minRadius, maxRadius, baseSize, parallaxFactor) {
+                const geom = new THREE.BufferGeometry();
+                const positions = new Float32Array(count * 3);
+                const colors = new Float32Array(count * 3);
+
+                // Temperaturas estelares realistas (azul-branco, branco puro, dourado suave, laranja pálido)
+                const starPalette = [
+                    new THREE.Color(0xcbd5e1),
+                    new THREE.Color(0xffffff),
+                    new THREE.Color(0xfef3c7),
+                    new THREE.Color(0xbae6fd),
+                    new THREE.Color(0xfed7aa)
+                ];
+
+                for (let i = 0; i < count; i++) {
+                    const r = minRadius + Math.random() * (maxRadius - minRadius);
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(2 * Math.random() - 1);
+
+                    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                    positions[i * 3 + 2] = r * Math.cos(phi);
+
+                    const col = starPalette[Math.floor(Math.random() * starPalette.length)];
+                    const brightness = 0.65 + Math.random() * 0.35;
+                    colors[i * 3] = col.r * brightness;
+                    colors[i * 3 + 1] = col.g * brightness;
+                    colors[i * 3 + 2] = col.b * brightness;
+                }
+
+                geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+                const mat = new THREE.PointsMaterial({
+                    size: baseSize,
+                    map: starSprite,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const points = new THREE.Points(geom, mat);
+                scene.add(points);
+                starLayers.push({ points, parallaxFactor, rotSpeed: 0.00015 / parallaxFactor });
+            }
+
+            // 3 camadas de profundidade estelar
+            createStarField(2600, 120, 260, 0.75, 0.15); // Fundo distante
+            createStarField(1200, 60, 120, 1.05, 0.35);  // Camada intermediária
+            createStarField(450, 25, 60, 1.35, 0.65);    // Poeira cósmica próxima
+
+            // =========================================================================
+            // 4. SOL 3D REALISTA (SHADER GLSL DE PLASMA + CORONA VOLUMÉTRICA + PARTÍCULAS)
+            // =========================================================================
+            const sunGroup = new THREE.Group();
+            scene.add(sunGroup);
+
+            // Shader GLSL customizado com ruído simplex 3D para convecção solar, manchas e limb darkening
+            const sunVertexShader = `
+                varying vec3 vNormal;
+                varying vec3 vPosition;
+                varying vec3 vViewDir;
+                uniform float uTime;
+
+                void main() {
+                    vPosition = position;
+                    vNormal = normalize(normalMatrix * normal);
+                    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                    vViewDir = normalize(-mvPosition.xyz);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `;
+
+            const sunFragmentShader = `
+                varying vec3 vNormal;
+                varying vec3 vPosition;
+                varying vec3 vViewDir;
+                uniform float uTime;
+                uniform float uPulse;
+
+                // Simplex Noise 3D compacto para ebulição de plasma
+                vec4 permute(vec4 x){ return mod(((x*34.0)+1.0)*x, 289.0); }
+                vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+
+                float snoise(vec3 v){
+                    const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+                    const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+                    vec3 i  = floor(v + dot(v, C.yyy));
+                    vec3 x0 = v - i + dot(i, C.xxx);
+                    vec3 g = step(x0.yzx, x0.xyz);
+                    vec3 l = 1.0 - g;
+                    vec3 i1 = min(g.xyz, l.zxy);
+                    vec3 i2 = max(g.xyz, l.zxy);
+                    vec3 x1 = x0 - i1 + 1.0 * C.xxx;
+                    vec3 x2 = x0 - i2 + 2.0 * C.xxx;
+                    vec3 x3 = x0 - 1.0 + 3.0 * C.xxx;
+                    i = mod(i, 289.0);
+                    vec4 p = permute(permute(permute(
+                                i.z + vec4(0.0, i1.z, i2.z, 1.0))
+                            + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+                            + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+                    float n_ = 1.0/7.0;
+                    vec3 ns = n_ * D.wyz - D.xzx;
+                    vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+                    vec4 x_ = floor(j * ns.z);
+                    vec4 y_ = floor(j - 7.0 * x_);
+                    vec4 x = x_ * ns.x + ns.yyyy;
+                    vec4 y = y_ * ns.x + ns.yyyy;
+                    vec4 h = 1.0 - abs(x) - abs(y);
+                    vec4 b0 = vec4(x.xy, y.xy);
+                    vec4 b1 = vec4(x.zw, y.zw);
+                    vec4 s0 = floor(b0)*2.0 + 1.0;
+                    vec4 s1 = floor(b1)*2.0 + 1.0;
+                    vec4 sh = -step(h, vec4(0.0));
+                    vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+                    vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+                    vec3 p0 = vec3(a0.xy, h.x);
+                    vec3 p1 = vec3(a0.zw, h.y);
+                    vec3 p2 = vec3(a1.xy, h.z);
+                    vec3 p3 = vec3(a1.zw, h.w);
+                    vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+                    p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+                    vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+                    m = m * m;
+                    return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+                }
+
+                float fbm(vec3 p) {
+                    float total = 0.0;
+                    float amp = 0.5;
+                    for (int i = 0; i < 5; i++) {
+                        total += snoise(p) * amp;
+                        p *= 2.15;
+                        amp *= 0.5;
+                    }
+                    return total;
+                }
+
+                void main() {
+                    vec3 p = normalize(vPosition);
+                    // Células de convecção animadas em múltiplas escalas
+                    float n1 = fbm(p * 3.4 + vec3(uTime * 0.14, -uTime * 0.1, uTime * 0.08));
+                    float n2 = fbm(p * 7.8 - vec3(uTime * 0.22, uTime * 0.18, -uTime * 0.15));
+                    float plasma = n1 * 0.65 + n2 * 0.35;
+
+                    // Manchas solares (regiões mais frias e escuras)
+                    float sunspots = smoothstep(-0.38, -0.58, n1) * 0.55;
+
+                    // Intensidade térmica combinada
+                    float temp = clamp(0.55 + plasma * 0.65 - sunspots + uPulse * 0.25, 0.0, 1.35);
+
+                    // Paleta física de temperatura solar
+                    vec3 darkSpot = vec3(0.45, 0.08, 0.01);
+                    vec3 deepOrange = vec3(0.96, 0.32, 0.03);
+                    vec3 solarGold = vec3(1.0, 0.72, 0.16);
+                    vec3 whiteHot = vec3(1.0, 0.98, 0.88);
+
+                    vec3 color = mix(darkSpot, deepOrange, smoothstep(0.05, 0.38, temp));
+                    color = mix(color, solarGold, smoothstep(0.38, 0.75, temp));
+                    color = mix(color, whiteHot, smoothstep(0.75, 1.15, temp));
+
+                    // Limb darkening + brilho incandescente na borda atmosférica
+                    float ndotv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+                    float limbDark = pow(ndotv, 0.42);
+                    float rimGlow = pow(1.0 - ndotv, 3.2);
+
+                    color = color * (0.55 + 0.55 * limbDark) + vec3(1.0, 0.55, 0.12) * rimGlow * 0.85;
+
+                    gl_FragColor = vec4(color, 1.0);
+                }
+            `;
+
+            const sunUniforms = {
+                uTime: { value: 0 },
+                uPulse: { value: 0 }
+            };
+
+            const sunGeometry = new THREE.SphereGeometry(2.15, 64, 64);
+            const sunMaterial = new THREE.ShaderMaterial({
+                vertexShader: sunVertexShader,
+                fragmentShader: sunFragmentShader,
+                uniforms: sunUniforms
+            });
+            const sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
+            sunMesh.name = 'sun';
+            sunGroup.add(sunMesh);
+
+            // Hitbox invisível ligeiramente maior para facilitar clique/toque no mobile
+            const sunHitbox = new THREE.Mesh(
+                new THREE.SphereGeometry(2.75, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            sunHitbox.name = 'sun';
+            sunGroup.add(sunHitbox);
+
+            // Camadas de Corona Solar Volumétrica (Sprites Aditivos)
+            const innerCoronaTex = createRadialGlowTexture([
+                [0.0, 'rgba(255, 250, 230, 0.95)'],
+                [0.32, 'rgba(255, 195, 75, 0.65)'],
+                [0.62, 'rgba(245, 105, 15, 0.22)'],
+                [1.0, 'rgba(0, 0, 0, 0)']
+            ], 512);
+
+            const outerCoronaTex = createRadialGlowTexture([
+                [0.0, 'rgba(255, 210, 120, 0.45)'],
+                [0.4, 'rgba(234, 88, 12, 0.16)'],
+                [0.75, 'rgba(180, 45, 10, 0.04)'],
+                [1.0, 'rgba(0, 0, 0, 0)']
+            ], 512);
+
+            const innerCorona = new THREE.Sprite(
+                new THREE.SpriteMaterial({
+                    map: innerCoronaTex,
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    depthWrite: false
+                })
+            );
+            innerCorona.scale.set(7.4, 7.4, 1);
+            sunGroup.add(innerCorona);
+
+            const outerCorona = new THREE.Sprite(
+                new THREE.SpriteMaterial({
+                    map: outerCoronaTex,
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    depthWrite: false
+                })
+            );
+            outerCorona.scale.set(13.5, 13.5, 1);
+            sunGroup.add(outerCorona);
+
+            // Partículas de Erupção Solar Orbitando o Sol
+            const flareCount = 160;
+            const flareGeom = new THREE.BufferGeometry();
+            const flarePos = new Float32Array(flareCount * 3);
+            const flareData = [];
+
+            for (let i = 0; i < flareCount; i++) {
+                const radius = 2.25 + Math.random() * 0.85;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                flareData.push({
+                    radius,
+                    theta,
+                    phi,
+                    speed: (0.25 + Math.random() * 0.45) * (Math.random() > 0.5 ? 1 : -1),
+                    bobOffset: Math.random() * Math.PI * 2
+                });
+                flarePos[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+                flarePos[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                flarePos[i * 3 + 2] = radius * Math.cos(phi);
+            }
+            flareGeom.setAttribute('position', new THREE.BufferAttribute(flarePos, 3));
+
+            const flareMat = new THREE.PointsMaterial({
+                size: 0.16,
+                map: starSprite,
+                color: 0xffb74d,
+                transparent: true,
+                opacity: 0.85,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const solarFlares = new THREE.Points(flareGeom, flareMat);
+            sunGroup.add(solarFlares);
+
+            // Luz Real Emitida pelo Sol (ilumina a Lua dinamicamente)
+            const sunLight = new THREE.PointLight(0xfff1d6, 2.7, 90, 1.1);
+            sunGroup.add(sunLight);
+
+            // Luz ambiente + luz cinérea (earthshine) sutil para que o lado escuro da Lua tenha volume realista
+            const ambientLight = new THREE.AmbientLight(0x161d36, 0.38);
+            scene.add(ambientLight);
+
+            const earthshineLight = new THREE.DirectionalLight(0x4f68a8, 0.32);
+            earthshineLight.position.set(8, -5, 10);
+            scene.add(earthshineLight);
+
+            // =========================================================================
+            // 5. LUA 3D REALISTA (ALBEDO + BUMP MAP PROCEDURAL + TERMINADOR DINÂMICO)
+            // =========================================================================
+            const moonGroup = new THREE.Group();
+            scene.add(moonGroup);
+
+            const { albedoTex, bumpTex } = generateLunarTextures();
+            const moonGeometry = new THREE.SphereGeometry(1.18, 64, 64);
+            const moonMaterial = new THREE.MeshStandardMaterial({
+                map: albedoTex,
+                bumpMap: bumpTex,
+                bumpScale: 0.045,
+                roughness: 0.92,
+                metalness: 0.04
+            });
+            const moonMesh = new THREE.Mesh(moonGeometry, moonMaterial);
+            moonMesh.name = 'moon';
+            moonGroup.add(moonMesh);
+
+            // Hitbox invisível para facilitar clique/toque na Lua
+            const moonHitbox = new THREE.Mesh(
+                new THREE.SphereGeometry(1.75, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            moonHitbox.name = 'moon';
+            moonGroup.add(moonHitbox);
+
+            // Halo Atmosférico / Brilho Lunar Sutil
+            const moonGlowTex = createRadialGlowTexture([
+                [0.0, 'rgba(224, 231, 255, 0.35)'],
+                [0.5, 'rgba(165, 180, 252, 0.12)'],
+                [1.0, 'rgba(0, 0, 0, 0)']
+            ], 256);
+            const moonHalo = new THREE.Sprite(
+                new THREE.SpriteMaterial({
+                    map: moonGlowTex,
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    depthWrite: false
+                })
+            );
+            moonHalo.scale.set(3.8, 3.8, 1);
+            moonGroup.add(moonHalo);
+
+            // =========================================================================
+            // 6. EFEITO ESPECIAL DO ECLIPSE (ANEL DE DIAMANTE + PARTÍCULAS DE CELEBRAÇÃO)
+            // =========================================================================
+            const diamondRingTex = createRadialGlowTexture([
+                [0.0, 'rgba(255, 255, 255, 1.0)'],
+                [0.25, 'rgba(254, 240, 138, 0.95)'],
+                [0.55, 'rgba(251, 146, 60, 0.45)'],
+                [1.0, 'rgba(0, 0, 0, 0)']
+            ], 256);
+
+            const diamondRing = new THREE.Sprite(
+                new THREE.SpriteMaterial({
+                    map: diamondRingTex,
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false
+                })
+            );
+            diamondRing.scale.set(3.6, 3.6, 1);
+            diamondRing.position.set(1.45, 0.85, 2.2);
+            scene.add(diamondRing);
+
+            // Sistema de partículas de celebração 3D
+            const burstParticles = [];
+            function spawn3DBurst(originVec3, colorHex, count = 45) {
+                const geom = new THREE.BufferGeometry();
+                const pos = new Float32Array(count * 3);
+                const velocities = [];
+
+                for (let i = 0; i < count; i++) {
+                    pos[i * 3] = originVec3.x;
+                    pos[i * 3 + 1] = originVec3.y;
+                    pos[i * 3 + 2] = originVec3.z;
+
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(2 * Math.random() - 1);
+                    const speed = 0.04 + Math.random() * 0.12;
+                    velocities.push(new THREE.Vector3(
+                        Math.sin(phi) * Math.cos(theta) * speed,
+                        Math.sin(phi) * Math.sin(theta) * speed,
+                        Math.cos(phi) * speed
+                    ));
+                }
+
+                geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({
+                    size: 0.22,
+                    map: starSprite,
+                    color: colorHex,
+                    transparent: true,
+                    opacity: 1,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+
+                const pts = new THREE.Points(geom, mat);
+                scene.add(pts);
+                burstParticles.push({ pts, velocities, life: 1.0 });
+            }
+
+            // =========================================================================
+            // 7. ESTADO DA EXPERIÊNCIA, ÓRBITAS E INTERAÇÃO (RAYCASTER + PARALLAX)
+            // =========================================================================
+            const state = {
+                sunCaptured: false,
+                moonCaptured: false,
+                eclipseActive: false,
+                orbitTime: 0,
+                sunPulse: 0,
+                // Parallax & rotação interativa
+                targetParallaxX: 0,
+                targetParallaxY: 0,
+                currentParallaxX: 0,
+                currentParallaxY: 0,
+                dragYaw: 0,
+                dragPitch: 0,
+                targetDragYaw: 0,
+                targetDragPitch: 0,
+                isDragging: false,
+                dragMoved: false,
+                prevPointerX: 0,
+                prevPointerY: 0
+            };
+
+            const sunTargetPos = new THREE.Vector3(-3.6, 0.4, 0);
+            const moonTargetPos = new THREE.Vector3(3.8, -0.3, 1.2);
+            sunGroup.position.copy(sunTargetPos);
+            moonGroup.position.copy(moonTargetPos);
+
+            // Elementos de UI
+            const statusText = document.getElementById('status-text');
+            const statusBanner = document.getElementById('status-banner');
+            const btnGrabSun = document.getElementById('btn-grab-sun');
+            const btnGrabMoon = document.getElementById('btn-grab-moon');
+            const btnReset = document.getElementById('btn-reset');
+            const hoverTooltip = document.getElementById('hover-tooltip');
+            const tooltipIcon = document.getElementById('tooltip-icon');
+            const tooltipText = document.getElementById('tooltip-text');
+
+            const eclipseModalWrapper = document.getElementById('eclipse-modal-wrapper');
+            const btnAccept = document.getElementById('btn-accept');
+            const btnDodge = document.getElementById('btn-dodge');
+            const dodgeFeedback = document.getElementById('dodge-feedback');
+            const acceptedBox = document.getElementById('accepted-box');
+            const finalButtonsRow = document.getElementById('final-buttons-row');
+            const btnCloseModal = document.getElementById('btn-close-modal');
+
+            // Raycaster para clique/toque e hover nos astros 3D
+            const raycaster = new THREE.Raycaster();
+            const pointerNDC = new THREE.Vector2();
+            const interactiveObjects = [sunHitbox, moonHitbox];
+
+            function updatePointerNDC(clientX, clientY) {
+                pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+                pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+            }
+
+            function checkHover(clientX, clientY) {
+                updatePointerNDC(clientX, clientY);
+                raycaster.setFromCamera(pointerNDC, camera);
+                const hits = raycaster.intersectObjects(interactiveObjects, false);
+
+                if (hits.length > 0 && !state.eclipseActive) {
+                    const hitName = hits[0].object.name;
+                    if (hitName === 'sun' && !state.sunCaptured) {
+                        document.body.style.cursor = 'pointer';
+                        tooltipIcon.textContent = '☀️';
+                        tooltipText.textContent = 'Clique para pegar o Sol';
+                        hoverTooltip.style.left = `${clientX}px`;
+                        hoverTooltip.style.top = `${clientY}px`;
+                        hoverTooltip.classList.remove('opacity-0');
+                        return;
+                    }
+                    if (hitName === 'moon' && !state.moonCaptured) {
+                        document.body.style.cursor = 'pointer';
+                        tooltipIcon.textContent = '🌙';
+                        tooltipText.textContent = 'Clique para pegar a Lua';
+                        hoverTooltip.style.left = `${clientX}px`;
+                        hoverTooltip.style.top = `${clientY}px`;
+                        hoverTooltip.classList.remove('opacity-0');
+                        return;
+                    }
+                }
+
+                document.body.style.cursor = state.isDragging ? 'grabbing' : 'grab';
+                hoverTooltip.classList.add('opacity-0');
+            }
+
+            // Capturar o Sol
+            function captureSun() {
+                if (state.sunCaptured) return;
+                state.sunCaptured = true;
+                state.sunPulse = 1.0;
+
+                btnGrabSun.disabled = true;
+                btnGrabSun.classList.add('opacity-50', 'cursor-default');
+                btnGrabSun.innerHTML = '<span>Sol Garantido ☀️✓</span>';
+                hoverTooltip.classList.add('opacity-0');
+
+                spawn3DBurst(sunGroup.position, 0xffb74d, 40);
+
+                if (!state.moonCaptured) {
+                    statusBanner.style.borderColor = 'rgba(251, 191, 36, 0.45)';
+                    statusText.innerHTML = `
+                        <span class="text-amber-300 font-semibold">Sol garantido!</span> Mas sendo sincero, o brilho por aqui continua sendo seu 😉 <span class="text-slate-400">(Agora falta só a Lua)</span>
+                    `;
+                } else {
+                    triggerEclipse();
+                }
+            }
+
+            // Capturar a Lua
+            function captureMoon() {
+                if (state.moonCaptured) return;
+                state.moonCaptured = true;
+
+                btnGrabMoon.disabled = true;
+                btnGrabMoon.classList.add('opacity-50', 'cursor-default');
+                btnGrabMoon.innerHTML = '<span>Lua Capturada 🌙✓</span>';
+                hoverTooltip.classList.add('opacity-0');
+
+                spawn3DBurst(moonGroup.position, 0xc7d2fe, 40);
+
+                if (!state.sunCaptured) {
+                    statusBanner.style.borderColor = 'rgba(165, 180, 252, 0.45)';
+                    statusText.innerHTML = `
+                        <span class="text-indigo-200 font-semibold">Lua capturada!</span> Agora só falta você aceitar o convite pra gente ver ela de verdade qualquer noite dessas 🌙😏 <span class="text-slate-400">(Falta só o Sol)</span>
+                    `;
+                } else {
+                    triggerEclipse();
+                }
+            }
+
+            // Grande Final: Eclipse Solar com Anel de Diamante
+            function triggerEclipse() {
+                state.eclipseActive = true;
+                state.sunPulse = 1.3;
+
+                statusBanner.style.borderColor = 'rgba(253, 224, 71, 0.55)';
+                statusText.innerHTML = `
+                    <span class="text-amber-200 font-semibold">🌑✨ Eclipse alinhado!</span> Sol e Lua devidamente entregues para a Val.
+                `;
+
+                spawn3DBurst(new THREE.Vector3(0, 0, 1), 0xfef08a, 75);
+
+                setTimeout(() => {
+                    eclipseModalWrapper.classList.remove('hidden');
+                }, 1150);
+            }
+
+            // Botão fujão / brincalhão "Vou pensar... 🤔"
+            let dodgeCount = 0;
+            const dodgeJokes = [
+                'Erro 404: opção indisponível depois de eu pegar o Sol e a Lua 😄',
+                'Opa, esse botão escorregou no vácuo espacial... tenta o laranja 😉',
+                'Nem a gravidade da Lua segura esse botão, Val 😂',
+                'Desiste, o universo já votou no "Fechado, bora!" 🚀'
+            ];
+
+            function handleDodgeButton(e) {
+                if (e) e.preventDefault();
+                dodgeFeedback.textContent = dodgeJokes[dodgeCount % dodgeJokes.length];
+                dodgeFeedback.classList.remove('hidden');
+                dodgeCount++;
+
+                // Move suavemente dentro do card sem sair da tela
+                const maxOffsetX = window.innerWidth < 450 ? 45 : 85;
+                const maxOffsetY = 24;
+                const rx = (Math.random() - 0.5) * 2 * maxOffsetX;
+                const ry = (Math.random() - 0.5) * 2 * maxOffsetY;
+                btnDodge.style.transform = `translate(${rx.toFixed(0)}px, ${ry.toFixed(0)}px)`;
+            }
+
+            btnDodge.addEventListener('mouseenter', handleDodgeButton);
+            btnDodge.addEventListener('click', handleDodgeButton);
+            btnDodge.addEventListener('touchstart', handleDodgeButton, { passive: false });
+
+            // Botão principal "Fechado, bora! 🥂"
+            btnAccept.addEventListener('click', () => {
+                finalButtonsRow.classList.add('hidden');
+                dodgeFeedback.classList.add('hidden');
+                acceptedBox.classList.remove('hidden');
+
+                // Chuva de estrelas 3D comemorativa
+                spawn3DBurst(new THREE.Vector3(-2, 1.5, 2), 0xfbbf24, 55);
+                spawn3DBurst(new THREE.Vector3(2, 1.5, 2), 0xe0e7ff, 55);
+                spawn3DBurst(new THREE.Vector3(0, -1, 3), 0xfb923c, 65);
+            });
+
+            btnCloseModal.addEventListener('click', () => {
+                eclipseModalWrapper.classList.add('hidden');
+            });
+
+            // Resetar experiência
+            function resetExperience() {
+                state.sunCaptured = false;
+                state.moonCaptured = false;
+                state.eclipseActive = false;
+                state.sunPulse = 0;
+                state.targetDragYaw = 0;
+                state.targetDragPitch = 0;
+
+                btnGrabSun.disabled = false;
+                btnGrabSun.classList.remove('opacity-50', 'cursor-default');
+                btnGrabSun.innerHTML = '<span>Pegar o Sol ☀️</span>';
+
+                btnGrabMoon.disabled = false;
+                btnGrabMoon.classList.remove('opacity-50', 'cursor-default');
+                btnGrabMoon.innerHTML = '<span>Pegar a Lua 🌙</span>';
+
+                eclipseModalWrapper.classList.add('hidden');
+                finalButtonsRow.classList.remove('hidden');
+                acceptedBox.classList.add('hidden');
+                dodgeFeedback.classList.add('hidden');
+                btnDodge.style.transform = 'translate(0px, 0px)';
+                dodgeCount = 0;
+
+                statusBanner.style.borderColor = 'rgba(255, 255, 255, 0.12)';
+                statusText.innerHTML = `
+                    Clique ou toque direto no <span class="text-amber-300 font-semibold">Sol</span> ou na <span class="text-indigo-200 font-semibold">Lua</span> em 3D (ou use os botões abaixo) para capturar os dois.
+                `;
+            }
+
+            btnGrabSun.addEventListener('click', captureSun);
+            btnGrabMoon.addEventListener('click', captureMoon);
+            btnReset.addEventListener('click', resetExperience);
+
+            // =========================================================================
+            // 8. EVENTOS DE PONTEIRO (ARRASTE 3D, CLIQUE RAYCASTER, MOUSE & GIROSCÓPIO)
+            // =========================================================================
+            container.addEventListener('pointerdown', (e) => {
+                state.isDragging = true;
+                state.dragMoved = false;
+                state.prevPointerX = e.clientX;
+                state.prevPointerY = e.clientY;
+                document.body.style.cursor = 'grabbing';
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                // Atualiza parallax do mouse
+                state.targetParallaxX = (e.clientX / window.innerWidth - 0.5) * 2;
+                state.targetParallaxY = (e.clientY / window.innerHeight - 0.5) * 2;
+
+                if (state.isDragging) {
+                    const dx = e.clientX - state.prevPointerX;
+                    const dy = e.clientY - state.prevPointerY;
+                    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                        state.dragMoved = true;
+                    }
+                    state.targetDragYaw += dx * 0.0045;
+                    state.targetDragPitch = Math.max(-0.45, Math.min(0.45, state.targetDragPitch + dy * 0.0035));
+                    state.prevPointerX = e.clientX;
+                    state.prevPointerY = e.clientY;
+                } else {
+                    checkHover(e.clientX, e.clientY);
+                }
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (state.isDragging && !state.dragMoved) {
+                    // Foi um clique/toque rápido: verifica Raycaster nos astros 3D
+                    updatePointerNDC(e.clientX, e.clientY);
+                    raycaster.setFromCamera(pointerNDC, camera);
+                    const hits = raycaster.intersectObjects(interactiveObjects, false);
+                    if (hits.length > 0) {
+                        const hitName = hits[0].object.name;
+                        if (hitName === 'sun') captureSun();
+                        if (hitName === 'moon') captureMoon();
+                    }
+                }
+                state.isDragging = false;
+                document.body.style.cursor = 'grab';
+            });
+
+            // Giroscópio em dispositivos móveis para Parallax 3D natural
+            window.addEventListener('deviceorientation', (e) => {
+                if (e.gamma !== null && e.beta !== null) {
+                    const gx = Math.max(-35, Math.min(35, e.gamma)) / 35;
+                    const by = Math.max(-35, Math.min(35, e.beta - 45)) / 35;
+                    state.targetParallaxX = gx * 1.1;
+                    state.targetParallaxY = by * 1.1;
+                }
+            }, { passive: true });
+
+            // Responsividade no Redimensionamento da Tela
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            });
+
+            // =========================================================================
+            // 9. LOOP DE ANIMAÇÃO 3D (60 FPS)
+            // =========================================================================
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                const dt = clock.getDelta();
+                const elapsed = clock.getElapsedTime();
+
+                // Atualiza shader do Sol
+                sunUniforms.uTime.value = elapsed;
+                state.sunPulse = Math.max(0, state.sunPulse - dt * 0.75);
+                sunUniforms.uPulse.value = state.sunPulse;
+
+                // Rotação realista dos astros
+                sunMesh.rotation.y += dt * 0.14;
+                moonMesh.rotation.y += dt * 0.11;
+
+                // Pulso sutil da corona solar
+                const coronaScale = 7.4 + Math.sin(elapsed * 2.2) * 0.25 + state.sunPulse * 1.2;
+                innerCorona.scale.set(coronaScale, coronaScale, 1);
+                outerCorona.scale.set(coronaScale * 1.82, coronaScale * 1.82, 1);
+
+                // Animação das partículas de erupção solar
+                const fPositions = flareGeom.attributes.position.array;
+                for (let i = 0; i < flareCount; i++) {
+                    const d = flareData[i];
+                    d.theta += d.speed * dt;
+                    const r = d.radius + Math.sin(elapsed * 3.0 + d.bobOffset) * 0.12;
+                    fPositions[i * 3] = r * Math.sin(d.phi) * Math.cos(d.theta);
+                    fPositions[i * 3 + 1] = r * Math.sin(d.phi) * Math.sin(d.theta);
+                    fPositions[i * 3 + 2] = r * Math.cos(d.phi);
+                }
+                flareGeom.attributes.position.needsUpdate = true;
+
+                // Define posições alvo do Sol e da Lua conforme o estado
+                const isMobile = window.innerWidth < 640;
+                const spreadX = isMobile ? 2.5 : 3.9;
+
+                if (state.eclipseActive) {
+                    // Alinhamento perfeito de Eclipse Solar no centro da tela
+                    sunTargetPos.set(0, 0.2, -0.8);
+                    // Lua fica exatamente na frente do Sol em relação à câmera
+                    moonTargetPos.set(0, 0.2, 2.35);
+                    moonGroup.scale.lerp(new THREE.Vector3(1.52, 1.52, 1.52), 0.05);
+                    sunGroup.scale.lerp(new THREE.Vector3(1.06, 1.06, 1.06), 0.05);
+
+                    // Intensifica a corona e o efeito "anel de diamante"
+                    innerCorona.scale.set(9.4 + Math.sin(elapsed * 3) * 0.3, 9.4 + Math.sin(elapsed * 3) * 0.3, 1);
+                    outerCorona.scale.set(16.5, 16.5, 1);
+                    diamondRing.material.opacity = Math.min(0.95, diamondRing.material.opacity + dt * 0.8);
+                    const dScale = 3.4 + Math.sin(elapsed * 4.5) * 0.35;
+                    diamondRing.scale.set(dScale, dScale, 1);
+                } else {
+                    moonGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.06);
+                    sunGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.06);
+                    diamondRing.material.opacity = Math.max(0, diamondRing.material.opacity - dt * 1.5);
+
+                    if (state.sunCaptured) {
+                        // Destaque charmoso à esquerda
+                        sunTargetPos.set(-spreadX * 0.82, 0.45 + Math.sin(elapsed * 1.8) * 0.15, 1.6);
+                    } else {
+                        // Órbita livre suave
+                        sunTargetPos.set(
+                            -spreadX + Math.cos(elapsed * 0.65) * 0.35,
+                            0.45 + Math.sin(elapsed * 0.9) * 0.35,
+                            Math.sin(elapsed * 0.65) * 0.5
+                        );
+                    }
+
+                    if (state.moonCaptured) {
+                        // Destaque charmoso à direita
+                        moonTargetPos.set(spreadX * 0.85, 0.25 + Math.cos(elapsed * 1.8) * 0.15, 2.2);
+                    } else {
+                        // Órbita livre suave
+                        moonTargetPos.set(
+                            spreadX + Math.sin(elapsed * 0.75) * 0.4,
+                            -0.25 + Math.cos(elapsed * 1.05) * 0.4,
+                            1.1 + Math.cos(elapsed * 0.75) * 0.6
+                        );
+                    }
+                }
+
+                // Interpolação suave das posições 3D
+                sunGroup.position.lerp(sunTargetPos, 0.055);
+                moonGroup.position.lerp(moonTargetPos, 0.055);
+
+                // Parallax 3D fluido da câmera + arraste do usuário
+                state.currentParallaxX += (state.targetParallaxX - state.currentParallaxX) * 0.05;
+                state.currentParallaxY += (state.targetParallaxY - state.currentParallaxY) * 0.05;
+                state.dragYaw += (state.targetDragYaw - state.dragYaw) * 0.07;
+                state.dragPitch += (state.targetDragPitch - state.dragPitch) * 0.07;
+
+                const baseZ = getBaseCameraZ();
+                const camRadius = baseZ;
+                const totalYaw = state.currentParallaxX * 0.22 + state.dragYaw;
+                const totalPitch = -state.currentParallaxY * 0.16 + state.dragPitch;
+
+                camera.position.x = Math.sin(totalYaw) * Math.cos(totalPitch) * camRadius;
+                camera.position.y = Math.sin(totalPitch) * camRadius;
+                camera.position.z = Math.cos(totalYaw) * Math.cos(totalPitch) * camRadius;
+                camera.lookAt(0, 0.1, 0);
+
+                // Parallax diferencial nas camadas de estrelas
+                starLayers.forEach(layer => {
+                    layer.points.rotation.y += layer.rotSpeed;
+                    layer.points.position.x = -state.currentParallaxX * 4.5 * layer.parallaxFactor;
+                    layer.points.position.y = state.currentParallaxY * 4.5 * layer.parallaxFactor;
+                });
+
+                // Atualiza partículas de explosão/celebração 3D
+                for (let i = burstParticles.length - 1; i >= 0; i--) {
+                    const b = burstParticles[i];
+                    b.life -= dt * 0.85;
+                    if (b.life <= 0) {
+                        scene.remove(b.pts);
+                        b.pts.geometry.dispose();
+                        b.pts.material.dispose();
+                        burstParticles.splice(i, 1);
+                        continue;
+                    }
+                    const pArr = b.pts.geometry.attributes.position.array;
+                    for (let j = 0; j < b.velocities.length; j++) {
+                        pArr[j * 3] += b.velocities[j].x;
+                        pArr[j * 3 + 1] += b.velocities[j].y;
+                        pArr[j * 3 + 2] += b.velocities[j].z;
+                    }
+                    b.pts.geometry.attributes.position.needsUpdate = true;
+                    b.pts.material.opacity = b.life;
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            animate();
+        };
+    </script>
+</body>
+</html>
